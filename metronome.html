@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>メトロノーム</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Bodoni+Moda:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0e0d0b;
+    --surface: #1a1814;
+    --gold: #c9a84c;
+    --gold-light: #e8c97a;
+    --gold-dim: #7a6530;
+    --cream: #f0e8d8;
+    --tick: #e05c3a;
+    --tock: #4a9eff;
+    --line: rgba(201,168,76,0.15);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--cream);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  /* Background texture */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 40% at 50% 0%, rgba(201,168,76,0.06) 0%, transparent 70%),
+      radial-gradient(ellipse 40% 60% at 80% 80%, rgba(74,158,255,0.03) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  .container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 40px;
+    padding: 40px 20px;
+    width: 100%;
+    max-width: 420px;
+  }
+
+  /* Header */
+  .header {
+    text-align: center;
+    letter-spacing: 0.3em;
+  }
+  .header h1 {
+    font-family: 'Bodoni Moda', serif;
+    font-size: 13px;
+    font-weight: 400;
+    font-style: italic;
+    color: var(--gold);
+    text-transform: uppercase;
+    letter-spacing: 0.5em;
+    opacity: 0.8;
+  }
+
+  /* Pendulum visual */
+  .pendulum-wrap {
+    position: relative;
+    width: 220px;
+    height: 260px;
+    display: flex;
+    justify-content: center;
+  }
+
+  .pendulum-track {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 2px;
+    height: 100%;
+    background: linear-gradient(to bottom, var(--gold-dim), transparent);
+    opacity: 0.3;
+  }
+
+  /* Arc guides */
+  .arc-left, .arc-right {
+    position: absolute;
+    top: 10px;
+    width: 60px;
+    height: 2px;
+    background: var(--line);
+  }
+  .arc-left { right: calc(50% + 10px); transform: rotate(-30deg); transform-origin: right center; }
+  .arc-right { left: calc(50% + 10px); transform: rotate(30deg); transform-origin: left center; }
+
+  .pendulum-pivot {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--gold);
+    box-shadow: 0 0 12px rgba(201,168,76,0.5);
+    z-index: 2;
+  }
+
+  .pendulum {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    transform-origin: top center;
+    transform: translateX(-50%) rotate(0deg);
+    width: 2px;
+    height: 200px;
+    transition: none;
+  }
+
+  .pendulum-rod {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(to bottom, var(--gold), rgba(201,168,76,0.3));
+  }
+
+  .pendulum-bob {
+    position: absolute;
+    bottom: -14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, var(--gold-light), var(--gold-dim));
+    box-shadow:
+      0 0 20px rgba(201,168,76,0.4),
+      inset 0 1px 2px rgba(255,255,255,0.3);
+  }
+
+  .pendulum.swing-left {
+    animation: swingLeft var(--beat-duration) cubic-bezier(0.36, 0, 0.64, 1) forwards;
+  }
+  .pendulum.swing-right {
+    animation: swingRight var(--beat-duration) cubic-bezier(0.36, 0, 0.64, 1) forwards;
+  }
+
+  @keyframes swingLeft {
+    from { transform: translateX(-50%) rotate(25deg); }
+    to   { transform: translateX(-50%) rotate(-25deg); }
+  }
+  @keyframes swingRight {
+    from { transform: translateX(-50%) rotate(-25deg); }
+    to   { transform: translateX(-50%) rotate(25deg); }
+  }
+
+  /* Beat flash */
+  .flash {
+    position: absolute;
+    bottom: -20px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .flash.tick-flash { background: radial-gradient(circle, var(--tick), transparent); }
+  .flash.tock-flash { background: radial-gradient(circle, var(--tock), transparent); }
+  .flash.active {
+    animation: flashPop 0.15s ease-out forwards;
+  }
+  @keyframes flashPop {
+    0% { opacity: 0.8; transform: translateX(-50%) scale(0.5); }
+    100% { opacity: 0; transform: translateX(-50%) scale(1.5); }
+  }
+
+  /* BPM display */
+  .bpm-display {
+    text-align: center;
+    line-height: 1;
+  }
+  .bpm-number {
+    font-family: 'Bodoni Moda', serif;
+    font-size: 80px;
+    font-weight: 700;
+    color: var(--cream);
+    letter-spacing: -0.02em;
+    transition: color 0.1s;
+  }
+  .bpm-label {
+    font-size: 10px;
+    letter-spacing: 0.4em;
+    color: var(--gold-dim);
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+  .tempo-name {
+    font-family: 'Bodoni Moda', serif;
+    font-style: italic;
+    font-size: 14px;
+    color: var(--gold);
+    margin-top: 6px;
+    min-height: 18px;
+    letter-spacing: 0.1em;
+    opacity: 0.9;
+  }
+
+  /* Slider */
+  .slider-wrap {
+    width: 100%;
+    padding: 0 8px;
+  }
+  .slider-track {
+    position: relative;
+    height: 2px;
+    background: var(--line);
+    border-radius: 1px;
+    cursor: pointer;
+  }
+  .slider-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    background: linear-gradient(to right, var(--gold-dim), var(--gold));
+    border-radius: 1px;
+    transition: width 0.05s;
+  }
+  .slider-thumb {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--gold);
+    box-shadow: 0 0 8px rgba(201,168,76,0.6);
+    cursor: grab;
+    transition: left 0.05s;
+  }
+  .slider-thumb:active { cursor: grabbing; }
+
+  input[type=range] {
+    position: absolute;
+    inset: -10px 0;
+    opacity: 0;
+    width: 100%;
+    cursor: pointer;
+  }
+
+  /* Beat indicators */
+  .beat-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
+  }
+  .beat-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--gold-dim);
+    transition: all 0.05s;
+  }
+  .beat-dot.active-tick {
+    background: var(--tick);
+    border-color: var(--tick);
+    box-shadow: 0 0 8px var(--tick);
+  }
+  .beat-dot.active-tock {
+    background: var(--tock);
+    border-color: var(--tock);
+    box-shadow: 0 0 8px var(--tock);
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    width: 100%;
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .btn-play {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: 1px solid var(--gold);
+    background: transparent;
+    color: var(--gold);
+    font-size: 22px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-play::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--gold);
+    transform: scale(0);
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .btn-play:hover::before { transform: scale(1); }
+  .btn-play:hover { color: var(--bg); }
+  .btn-play span { position: relative; z-index: 1; }
+  .btn-play.playing { border-color: var(--tick); color: var(--tick); }
+  .btn-play.playing::before { background: var(--tick); }
+  .btn-play.playing:hover { color: var(--bg); }
+
+  .btn-adj {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--gold-dim);
+    font-size: 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+    font-family: 'DM Mono', monospace;
+  }
+  .btn-adj:hover { border-color: var(--gold); color: var(--gold); }
+  .btn-adj:active { transform: scale(0.9); }
+
+  /* Meter selector */
+  .meter-wrap {
+    display: flex;
+    gap: 8px;
+  }
+  .meter-btn {
+    padding: 5px 12px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--gold-dim);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .meter-btn.active {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: rgba(201,168,76,0.08);
+  }
+  .meter-btn:hover:not(.active) { border-color: var(--gold-dim); color: var(--cream); }
+
+  /* Divider */
+  .divider {
+    width: 100%;
+    height: 1px;
+    background: var(--line);
+  }
+
+  /* Tick indicator */
+  .tick-indicator {
+    font-size: 10px;
+    letter-spacing: 0.3em;
+    color: var(--gold-dim);
+    min-height: 14px;
+  }
+  .tick-indicator span { color: var(--gold); }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>Metronome</h1>
+  </div>
+
+  <div class="pendulum-wrap">
+    <div class="pendulum-track"></div>
+    <div class="arc-left"></div>
+    <div class="arc-right"></div>
+    <div class="pendulum-pivot"></div>
+    <div class="pendulum" id="pendulum">
+      <div class="pendulum-rod"></div>
+      <div class="pendulum-bob"></div>
+    </div>
+    <div class="flash tick-flash" id="tickFlash"></div>
+    <div class="flash tock-flash" id="tockFlash"></div>
+  </div>
+
+  <div class="bpm-display">
+    <div class="bpm-number" id="bpmNumber">120</div>
+    <div class="bpm-label">BPM</div>
+    <div class="tempo-name" id="tempoName">Allegro</div>
+  </div>
+
+  <div class="controls">
+    <div class="beat-row" id="beatRow"></div>
+
+    <div class="slider-wrap">
+      <div class="slider-track">
+        <div class="slider-fill" id="sliderFill"></div>
+        <div class="slider-thumb" id="sliderThumb"></div>
+        <input type="range" id="bpmSlider" min="20" max="240" value="120">
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn-adj" id="btnMinus10">−10</button>
+      <button class="btn-adj" id="btnMinus1">−</button>
+      <button class="btn-play" id="btnPlay"><span id="playIcon">▶</span></button>
+      <button class="btn-adj" id="btnPlus1">＋</button>
+      <button class="btn-adj" id="btnPlus10">＋10</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="meter-wrap" id="meterWrap">
+      <button class="meter-btn active" data-beats="4">4/4</button>
+      <button class="meter-btn" data-beats="3">3/4</button>
+      <button class="meter-btn" data-beats="2">2/4</button>
+      <button class="meter-btn" data-beats="6">6/8</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let bpm = 120;
+  let beatsPerMeasure = 4;
+  let playing = false;
+  let currentBeat = 0;
+  let intervalId = null;
+  let audioCtx = null;
+  let direction = 1; // 1 = right, -1 = left
+
+  const pendulum = document.getElementById('pendulum');
+  const bpmNumber = document.getElementById('bpmNumber');
+  const tempoName = document.getElementById('tempoName');
+  const bpmSlider = document.getElementById('bpmSlider');
+  const sliderFill = document.getElementById('sliderFill');
+  const sliderThumb = document.getElementById('sliderThumb');
+  const btnPlay = document.getElementById('btnPlay');
+  const playIcon = document.getElementById('playIcon');
+  const beatRow = document.getElementById('beatRow');
+  const tickFlash = document.getElementById('tickFlash');
+  const tockFlash = document.getElementById('tockFlash');
+
+  const tempoNames = [
+    [20, 39, 'Larghissimo'],
+    [40, 59, 'Largo'],
+    [60, 65, 'Larghetto'],
+    [66, 75, 'Adagio'],
+    [76, 107, 'Andante'],
+    [108, 119, 'Moderato'],
+    [120, 155, 'Allegro'],
+    [156, 175, 'Vivace'],
+    [176, 199, 'Presto'],
+    [200, 240, 'Prestissimo'],
+  ];
+
+  function getTempoName(b) {
+    for (const [lo, hi, name] of tempoNames) {
+      if (b >= lo && b <= hi) return name;
+    }
+    return '';
+  }
+
+  function initAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+
+  function playClick(isAccent) {
+    initAudio();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = isAccent ? 1200 : 800;
+    osc.type = 'triangle';
+    const now = audioCtx.currentTime;
+    gain.gain.setValueAtTime(isAccent ? 0.5 : 0.3, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  }
+
+  function updateSlider() {
+    const pct = (bpm - 20) / (240 - 20) * 100;
+    sliderFill.style.width = pct + '%';
+    sliderThumb.style.left = pct + '%';
+  }
+
+  function updateBpm(val) {
+    bpm = Math.max(20, Math.min(240, val));
+    bpmNumber.textContent = bpm;
+    bpmSlider.value = bpm;
+    tempoName.textContent = getTempoName(bpm);
+    updateSlider();
+    document.documentElement.style.setProperty('--beat-duration', (60000 / bpm / 1000) + 's');
+    if (playing) {
+      clearInterval(intervalId);
+      scheduleBeats();
+    }
+  }
+
+  function buildBeatDots() {
+    beatRow.innerHTML = '';
+    for (let i = 0; i < beatsPerMeasure; i++) {
+      const d = document.createElement('div');
+      d.className = 'beat-dot';
+      d.id = 'beat-' + i;
+      beatRow.appendChild(d);
+    }
+  }
+
+  function tick() {
+    const isAccent = currentBeat === 0;
+    playClick(isAccent);
+
+    // Flash
+    const flash = isAccent ? tickFlash : tockFlash;
+    flash.classList.remove('active');
+    void flash.offsetWidth;
+    flash.classList.add('active');
+
+    // Beat dots
+    document.querySelectorAll('.beat-dot').forEach(d => d.className = 'beat-dot');
+    const dot = document.getElementById('beat-' + currentBeat);
+    if (dot) dot.className = isAccent ? 'beat-dot active-tick' : 'beat-dot active-tock';
+
+    // Pendulum swing
+    pendulum.classList.remove('swing-left', 'swing-right');
+    void pendulum.offsetWidth;
+    if (direction === 1) {
+      pendulum.classList.add('swing-right');
+    } else {
+      pendulum.classList.add('swing-left');
+    }
+    direction *= -1;
+
+    currentBeat = (currentBeat + 1) % beatsPerMeasure;
+  }
+
+  function scheduleBeats() {
+    const ms = 60000 / bpm;
+    tick();
+    intervalId = setInterval(tick, ms);
+  }
+
+  function togglePlay() {
+    playing = !playing;
+    if (playing) {
+      currentBeat = 0;
+      direction = 1;
+      pendulum.style.transform = 'translateX(-50%) rotate(0deg)';
+      btnPlay.classList.add('playing');
+      playIcon.textContent = '■';
+      scheduleBeats();
+    } else {
+      clearInterval(intervalId);
+      btnPlay.classList.remove('playing');
+      playIcon.textContent = '▶';
+      pendulum.classList.remove('swing-left', 'swing-right');
+      pendulum.style.transform = 'translateX(-50%) rotate(0deg)';
+      document.querySelectorAll('.beat-dot').forEach(d => d.className = 'beat-dot');
+    }
+  }
+
+  // Init
+  updateBpm(120);
+  buildBeatDots();
+
+  // Events
+  btnPlay.addEventListener('click', togglePlay);
+  document.getElementById('btnMinus1').addEventListener('click', () => updateBpm(bpm - 1));
+  document.getElementById('btnPlus1').addEventListener('click', () => updateBpm(bpm + 1));
+  document.getElementById('btnMinus10').addEventListener('click', () => updateBpm(bpm - 10));
+  document.getElementById('btnPlus10').addEventListener('click', () => updateBpm(bpm + 10));
+
+  bpmSlider.addEventListener('input', e => updateBpm(+e.target.value));
+
+  document.getElementById('meterWrap').addEventListener('click', e => {
+    const btn = e.target.closest('.meter-btn');
+    if (!btn) return;
+    document.querySelectorAll('.meter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    beatsPerMeasure = +btn.dataset.beats;
+    currentBeat = 0;
+    buildBeatDots();
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    if (e.key === 'ArrowUp') updateBpm(bpm + 1);
+    if (e.key === 'ArrowDown') updateBpm(bpm - 1);
+  });
+</script>
+</body>
+</html>

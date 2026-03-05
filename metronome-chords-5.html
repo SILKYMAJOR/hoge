@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>メトロノーム × コード</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f5f0e8;
+  --ink: #1a1612;
+  --mid: #6b6055;
+  --accent: #c0392b;
+  --accent2: #2c5f8a;
+  --gold: #b8860b;
+  --line: rgba(26,22,18,0.12);
+  --beat-ms: 500;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'IBM Plex Mono', monospace;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  overflow: hidden;
+}
+
+/* Paper texture */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(0deg, transparent, transparent 27px, rgba(26,22,18,0.04) 27px, rgba(26,22,18,0.04) 28px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.page {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 900px;
+  padding: 32px 24px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+}
+
+/* Title */
+.title {
+  font-family: 'Playfair Display', serif;
+  font-size: 11px;
+  font-style: italic;
+  letter-spacing: 0.5em;
+  color: var(--mid);
+  text-transform: uppercase;
+}
+
+/* ── CHORD DISPLAY ── */
+.measures {
+  display: flex;
+  gap: 0;
+  width: 100%;
+  border: 1.5px solid var(--ink);
+  position: relative;
+}
+
+.measure {
+  flex: 1;
+  border-right: 1.5px solid var(--ink);
+  position: relative;
+}
+.measure:last-child { border-right: none; }
+
+/* measure number */
+.measure::before {
+  content: attr(data-num);
+  position: absolute;
+  top: 5px;
+  left: 8px;
+  font-size: 9px;
+  color: var(--mid);
+  letter-spacing: 0.1em;
+}
+
+.chord-measure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 12px 12px;
+  min-height: 150px;
+  transition: background 0.1s;
+  gap: 10px;
+}
+.chord-measure.active  { background: rgba(192,57,43,0.06); }
+.chord-measure.current { background: rgba(192,57,43,0.13); }
+
+.measure-chord {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  justify-content: center;
+}
+
+/* Chord name */
+.chord-name {
+  font-family: 'Playfair Display', serif;
+  font-size: 48px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  transition: color 0.1s;
+}
+.chord-measure.current .chord-name { color: var(--accent); }
+
+/* Quality tag */
+.chord-quality {
+  font-size: 9px;
+  letter-spacing: 0.15em;
+  color: var(--mid);
+  text-transform: uppercase;
+  min-height: 12px;
+}
+
+/* Notes */
+.chord-notes {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 2px;
+}
+.note-pill {
+  font-size: 10px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  color: var(--mid);
+  letter-spacing: 0.05em;
+  border-radius: 2px;
+  transition: all 0.1s;
+}
+.chord-measure.current .note-pill {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(192,57,43,0.05);
+}
+
+/* Beat dots row */
+.beat-dots-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.bdot {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px;
+  color: var(--mid);
+  transition: all 0.06s;
+}
+.bdot.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.bdot.accent { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+
+/* Pulse bar at bottom of measure */
+.pulse-bar {
+  position: absolute;
+  bottom: 0; left: 0;
+  width: 0%;
+  height: 3px;
+  background: var(--accent);
+  transition: width 0s;
+}
+.chord-measure.current .pulse-bar {
+  width: 100%;
+  transition: width calc(var(--beat-ms) * 4ms) linear;
+}
+
+/* ── KEY SELECTOR ── */
+.key-selector {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.key-label {
+  font-size: 9px;
+  letter-spacing: 0.4em;
+  color: var(--mid);
+  text-transform: uppercase;
+}
+.key-buttons {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  justify-content: center;
+  width: 100%;
+  overflow-x: auto;
+}
+.key-btn {
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--mid);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: all 0.12s;
+  border-radius: 2px;
+  min-width: 0;
+  white-space: nowrap;
+  text-align: center;
+  flex-shrink: 0;
+}
+.key-btn:hover { border-color: var(--ink); color: var(--ink); }
+.key-btn.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.key-btn[data-key="random"].active { background: var(--gold); border-color: var(--gold); color: var(--bg); }
+
+.mode-buttons {
+  display: flex;
+  gap: 5px;
+}
+.mode-btn {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--mid);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: all 0.12s;
+  border-radius: 2px;
+}
+.mode-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+.mode-btn.active { background: var(--accent2); color: #fff; border-color: var(--accent2); }
+
+.submode-buttons {
+  display: flex;
+  gap: 5px;
+}
+.submode-btn {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--mid);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: all 0.12s;
+  border-radius: 2px;
+}
+.submode-btn:hover { border-color: var(--accent); color: var(--accent); }
+.submode-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+.key-info {
+  font-size: 13px;
+  color: var(--gold);
+  letter-spacing: 0.12em;
+  min-height: 18px;
+  font-style: italic;
+  font-family: 'Playfair Display', serif;
+}
+
+/* ── PENDULUM ── */
+.pendulum-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+.pendulum-wrap {
+  position: relative;
+  width: 120px;
+  height: 130px;
+  display: flex;
+  justify-content: center;
+}
+
+.pendulum-pivot {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+  z-index: 2;
+}
+
+.pendulum {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform-origin: top center;
+  transform: translateX(-50%) rotate(0deg);
+  width: 1.5px;
+  height: 100px;
+}
+.pendulum-rod {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(to bottom, var(--ink), rgba(26,22,18,0.4));
+}
+.pendulum-bob {
+  position: absolute;
+  bottom: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid var(--bg);
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+
+.pendulum.go-right { animation: goRight calc(var(--beat-ms) * 1ms) cubic-bezier(0.4,0,0.6,1) forwards; }
+.pendulum.go-left  { animation: goLeft  calc(var(--beat-ms) * 1ms) cubic-bezier(0.4,0,0.6,1) forwards; }
+
+@keyframes goRight {
+  from { transform: translateX(-50%) rotate(-22deg); }
+  to   { transform: translateX(-50%) rotate(22deg); }
+}
+@keyframes goLeft {
+  from { transform: translateX(-50%) rotate(22deg); }
+  to   { transform: translateX(-50%) rotate(-22deg); }
+}
+
+/* ── BPM + Controls ── */
+.bottom {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.bpm-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.bpm-display {
+  text-align: center;
+  min-width: 90px;
+}
+.bpm-num {
+  font-family: 'Playfair Display', serif;
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+}
+.bpm-label {
+  font-size: 9px;
+  letter-spacing: 0.4em;
+  color: var(--mid);
+  text-transform: uppercase;
+}
+.tempo-name {
+  font-family: 'Playfair Display', serif;
+  font-style: italic;
+  font-size: 12px;
+  color: var(--gold);
+  min-height: 16px;
+}
+
+.btn-group { display: flex; flex-direction: column; gap: 6px; }
+.btn-adj {
+  width: 34px; height: 28px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--mid);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.12s;
+  letter-spacing: 0.05em;
+}
+.btn-adj:hover { border-color: var(--ink); color: var(--ink); }
+.btn-adj:active { background: var(--ink); color: var(--bg); }
+
+.slider-wrap {
+  width: 100%;
+  max-width: 300px;
+  position: relative;
+  height: 20px;
+  display: flex;
+  align-items: center;
+}
+.slider-track-bg {
+  position: absolute;
+  inset: 9px 0;
+  height: 1.5px;
+  background: var(--line);
+}
+.slider-track-fill {
+  position: absolute;
+  left: 0; top: 9px;
+  height: 1.5px;
+  background: var(--ink);
+  transition: width 0.05s;
+}
+.slider-thumb-vis {
+  position: absolute;
+  top: 50%; transform: translate(-50%,-50%);
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1.5px solid var(--ink);
+  transition: left 0.05s;
+}
+input[type=range] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+
+.play-row { display: flex; gap: 12px; align-items: center; }
+
+.btn-play {
+  width: 48px; height: 48px;
+  border: 1.5px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font-size: 16px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s;
+  border-radius: 50%;
+  position: relative;
+  overflow: hidden;
+}
+.btn-play::before {
+  content: '';
+  position: absolute; inset: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  transform: scale(0);
+  transition: transform 0.25s cubic-bezier(0.34,1.56,0.64,1);
+}
+.btn-play:hover::before { transform: scale(1); }
+.btn-play:hover .play-icon { color: var(--bg); }
+.play-icon { position: relative; z-index: 1; }
+.btn-play.playing { border-color: var(--accent); }
+.btn-play.playing::before { background: var(--accent); }
+
+.btn-shuffle {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--mid);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-transform: uppercase;
+}
+.btn-shuffle:hover { border-color: var(--accent2); color: var(--accent2); }
+.btn-shuffle:active { background: var(--accent2); color: var(--bg); border-color: var(--accent2); }
+
+/* Beat dots row */
+.beat-indicators {
+  display: flex; gap: 8px;
+}
+.bi {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid var(--line);
+  transition: all 0.05s;
+}
+.bi.on-accent { background: var(--accent); border-color: var(--accent); }
+.bi.on-beat   { background: var(--mid);    border-color: var(--mid); }
+
+/* bar line decoration */
+.barline {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 9px;
+  letter-spacing: 0.3em;
+  color: var(--mid);
+  text-transform: uppercase;
+}
+.barline::before, .barline::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="title">Metronome — Chord Trainer</div>
+
+  <div class="key-selector">
+    <div class="key-label">KEY</div>
+    <div class="key-buttons" id="keyButtons">
+      <button class="key-btn active" data-key="random">RANDOM</button>
+      <button class="key-btn" data-key="C">C</button>
+      <button class="key-btn" data-key="Db">D♭</button>
+      <button class="key-btn" data-key="D">D</button>
+      <button class="key-btn" data-key="Eb">E♭</button>
+      <button class="key-btn" data-key="E">E</button>
+      <button class="key-btn" data-key="F">F</button>
+      <button class="key-btn" data-key="Gb">G♭</button>
+      <button class="key-btn" data-key="G">G</button>
+      <button class="key-btn" data-key="Ab">A♭</button>
+      <button class="key-btn" data-key="A">A</button>
+      <button class="key-btn" data-key="Bb">B♭</button>
+      <button class="key-btn" data-key="B">B</button>
+    </div>
+    <div class="mode-buttons" id="modeButtons">
+      <button class="mode-btn active" data-mode="major">Major</button>
+      <button class="mode-btn" data-mode="minor">Minor</button>
+    </div>
+    <div class="submode-buttons" id="submodeButtons" style="display:none;">
+      <button class="submode-btn active" data-submode="minor">Natural</button>
+      <button class="submode-btn" data-submode="harmonicMinor">Harmonic</button>
+      <button class="submode-btn" data-submode="melodicMinor">Melodic</button>
+    </div>
+    <div class="key-info" id="keyInfo"></div>
+  </div>
+
+  <!-- 4 measures: 1 chord per measure, 4 beat-dots each -->
+  <div class="measures" id="measures">
+    <div class="measure chord-measure" data-num="1" id="measure-0">
+      <div class="measure-chord">
+        <div class="chord-name" id="chord-name-0">—</div>
+        <div class="chord-quality" id="chord-quality-0"></div>
+        <div class="chord-notes" id="chord-notes-0"></div>
+      </div>
+      <div class="beat-dots-row" id="beat-dots-0">
+        <div class="bdot" data-beat="0">1</div>
+        <div class="bdot" data-beat="1">2</div>
+        <div class="bdot" data-beat="2">3</div>
+        <div class="bdot" data-beat="3">4</div>
+      </div>
+      <div class="pulse-bar" id="pulse-0"></div>
+    </div>
+    <div class="measure chord-measure" data-num="2" id="measure-1">
+      <div class="measure-chord">
+        <div class="chord-name" id="chord-name-1">—</div>
+        <div class="chord-quality" id="chord-quality-1"></div>
+        <div class="chord-notes" id="chord-notes-1"></div>
+      </div>
+      <div class="beat-dots-row" id="beat-dots-1">
+        <div class="bdot" data-beat="0">1</div>
+        <div class="bdot" data-beat="1">2</div>
+        <div class="bdot" data-beat="2">3</div>
+        <div class="bdot" data-beat="3">4</div>
+      </div>
+      <div class="pulse-bar" id="pulse-1"></div>
+    </div>
+    <div class="measure chord-measure" data-num="3" id="measure-2">
+      <div class="measure-chord">
+        <div class="chord-name" id="chord-name-2">—</div>
+        <div class="chord-quality" id="chord-quality-2"></div>
+        <div class="chord-notes" id="chord-notes-2"></div>
+      </div>
+      <div class="beat-dots-row" id="beat-dots-2">
+        <div class="bdot" data-beat="0">1</div>
+        <div class="bdot" data-beat="1">2</div>
+        <div class="bdot" data-beat="2">3</div>
+        <div class="bdot" data-beat="3">4</div>
+      </div>
+      <div class="pulse-bar" id="pulse-2"></div>
+    </div>
+    <div class="measure chord-measure" data-num="4" id="measure-3">
+      <div class="measure-chord">
+        <div class="chord-name" id="chord-name-3">—</div>
+        <div class="chord-quality" id="chord-quality-3"></div>
+        <div class="chord-notes" id="chord-notes-3"></div>
+      </div>
+      <div class="beat-dots-row" id="beat-dots-3">
+        <div class="bdot" data-beat="0">1</div>
+        <div class="bdot" data-beat="1">2</div>
+        <div class="bdot" data-beat="2">3</div>
+        <div class="bdot" data-beat="3">4</div>
+      </div>
+      <div class="pulse-bar" id="pulse-3"></div>
+    </div>
+  </div>
+
+  <div class="beat-indicators" id="beatIndicators"></div>
+
+  <div class="pendulum-section">
+    <div class="pendulum-wrap">
+      <div class="pendulum-pivot"></div>
+      <div class="pendulum" id="pendulum">
+        <div class="pendulum-rod"></div>
+        <div class="pendulum-bob"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="bpm-row">
+      <div class="btn-group">
+        <button class="btn-adj" id="bMinus10">−10</button>
+        <button class="btn-adj" id="bMinus1">−1</button>
+      </div>
+      <div class="bpm-display">
+        <div class="bpm-num" id="bpmNum">100</div>
+        <div class="bpm-label">BPM</div>
+        <div class="tempo-name" id="tempoName">Andante</div>
+      </div>
+      <div class="btn-group">
+        <button class="btn-adj" id="bPlus1">＋1</button>
+        <button class="btn-adj" id="bPlus10">＋10</button>
+      </div>
+    </div>
+
+    <div class="slider-wrap">
+      <div class="slider-track-bg"></div>
+      <div class="slider-track-fill" id="sliderFill"></div>
+      <div class="slider-thumb-vis" id="sliderThumb"></div>
+      <input type="range" id="bpmSlider" min="20" max="240" value="100">
+    </div>
+
+    <div class="play-row">
+      <button class="btn-play" id="btnPlay"><span class="play-icon" id="playIcon">▶</span></button>
+      <button class="btn-shuffle" id="btnShuffle">シャッフル ↺</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Chord & Key data ─────────────────────────────────────────
+const SEMITONES = { C:0,'C#':1,'Db':1,D:2,'D#':3,'Eb':3,E:4,F:5,'F#':6,'Gb':6,G:7,'G#':8,'Ab':8,A:9,'A#':10,'Bb':10,B:11 };
+const NOTE_NAMES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+
+// Scale intervals
+const SCALES = {
+  major:           [0,2,4,5,7,9,11],
+  minor:           [0,2,3,5,7,8,10],  // natural minor
+  harmonicMinor:   [0,2,3,5,7,8,11],
+  melodicMinor:    [0,2,3,5,7,9,11],
+};
+
+// Diatonic 7th chord qualities for each scale degree
+const DIATONIC_QUALITIES = {
+  major:          ['maj7','m7','m7','maj7','7','m7','m7b5'],
+  minor:          ['m7','m7b5','maj7','m7','m7','maj7','7'],
+  harmonicMinor:  ['mMaj7','m7b5','augMaj7','m7','7','maj7','dim7'],
+  melodicMinor:   ['mMaj7','m7','augMaj7','7','7','m7b5','m7b5'],
+};
+
+const CHORD_DEFS = {
+  'maj7':    { tag: 'Major 7',      intervals: [0,4,7,11], display: 'Δ7' },
+  '7':       { tag: 'Dominant 7',   intervals: [0,4,7,10] },
+  'm7':      { tag: 'Minor 7',      intervals: [0,3,7,10] },
+  'm7b5':    { tag: 'Half-dim',     intervals: [0,3,6,10], display: 'φ' },
+  'mMaj7':   { tag: 'Minor maj7',   intervals: [0,3,7,11], display: 'mΔ7' },
+  'augMaj7': { tag: 'Aug maj7',     intervals: [0,4,8,11], display: 'augMaj7' },
+  'dim7':    { tag: 'Diminished 7', intervals: [0,3,6,9]  },
+};
+
+function semToName(s) {
+  return NOTE_NAMES[((s % 12) + 12) % 12];
+}
+
+// State: selected key & mode
+let selectedKey  = 'random';
+let selectedMode = 'major'; // 'major' | 'minor' | 'harmonicMinor' | 'melodicMinor'
+
+function getDiatonicChords(key, mode) {
+  const root = SEMITONES[key];
+  const scale = SCALES[mode];
+  const quals = DIATONIC_QUALITIES[mode];
+  return scale.map((interval, i) => {
+    const chordRoot = (root + interval) % 12;
+    const rootName  = semToName(chordRoot);
+    const qualName  = quals[i];
+    const def       = CHORD_DEFS[qualName];
+    const notes     = def.intervals.map(n => semToName(chordRoot + n));
+    // ハーモニック/メロディックマイナーの3度目(index 2)はbRootΔ7(#5)表示
+    let displayStr;
+    if (qualName === 'augMaj7' && (mode === 'harmonicMinor' || mode === 'melodicMinor') && i === 2) {
+      displayStr = rootName + 'Δ7(#5)';
+    } else {
+      displayStr = rootName + (def.display || qualName);
+    }
+    return { root: rootName, type: { name: qualName, tag: def.tag }, notes, display: displayStr };
+  });
+}
+
+function makeChordFromKey() {
+  if (selectedKey === 'random') {
+    // Pick random root + random diatonic quality
+    const root = NOTE_NAMES[Math.floor(Math.random() * NOTE_NAMES.length)];
+    const quals = Object.keys(CHORD_DEFS);
+    const qualName = quals[Math.floor(Math.random() * quals.length)];
+    const def   = CHORD_DEFS[qualName];
+    const base  = SEMITONES[root];
+    const notes = def.intervals.map(i => semToName(base + i));
+    return { root, type: { name: qualName, tag: def.tag }, notes, display: root + (def.display || qualName) };
+  } else {
+    const pool = getDiatonicChords(selectedKey, selectedMode);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+}
+
+function makeProgression(lastChordDisplay = null) {
+  const chords = [];
+  for (let i = 0; i < 4; i++) {
+    let chord;
+    let tries = 0;
+    const prev = i === 0 ? lastChordDisplay : (chords[i - 1]?.display ?? null);
+    do {
+      chord = makeChordFromKey();
+      tries++;
+    } while (tries < 20 && prev !== null && chord.display === prev);
+    chords.push(chord);
+  }
+  return chords;
+}
+
+function updateKeyInfo() {
+  const el = document.getElementById('keyInfo');
+  if (selectedKey === 'random') {
+    el.textContent = 'All keys — fully random';
+  } else {
+    const pool = getDiatonicChords(selectedKey, selectedMode);
+    el.textContent = pool.map(c => c.display).join('  ');
+  }
+}
+
+// ── State ────────────────────────────────────────────────────
+let bpm = 100;
+let playing = false;
+let progression = makeProgression();
+let nextProgression = null;
+let currentPos = 0;
+let intervalId = null;
+let audioCtx = null;
+let swingDir = 1;
+
+// DOM
+const pendulum    = document.getElementById('pendulum');
+const bpmNum      = document.getElementById('bpmNum');
+const tempoNameEl = document.getElementById('tempoName');
+const bpmSlider   = document.getElementById('bpmSlider');
+const sliderFill  = document.getElementById('sliderFill');
+const sliderThumb = document.getElementById('sliderThumb');
+const btnPlay     = document.getElementById('btnPlay');
+const playIcon    = document.getElementById('playIcon');
+const btnShuffle  = document.getElementById('btnShuffle');
+const beatIndicators = document.getElementById('beatIndicators');
+
+// ── Render chords ─────────────────────────────────────────────
+function renderProgression() {
+  progression.forEach((ch, m) => {
+    document.getElementById('chord-name-' + m).textContent = ch.display;
+    document.getElementById('chord-quality-' + m).textContent = ch.type.tag;
+    const notesEl = document.getElementById('chord-notes-' + m);
+    notesEl.innerHTML = ch.notes.map(n => `<span class="note-pill">${n}</span>`).join('');
+  });
+}
+
+// ── Beat indicators ──────────────────────────────────────────
+function buildIndicators() {
+  beatIndicators.innerHTML = '';
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement('div');
+    d.className = 'bi';
+    d.id = 'bi-' + i;
+    beatIndicators.appendChild(d);
+  }
+}
+
+function updateIndicators(pos) {
+  document.querySelectorAll('.bi').forEach((d, i) => {
+    d.className = 'bi' + (i === pos ? (pos % 4 === 0 ? ' on-accent' : ' on-beat') : '');
+  });
+}
+
+// ── Measure + beat-dot highlight ─────────────────────────────
+function highlightCell(pos) {
+  const measureIdx = Math.floor(pos / 4);
+  const beatIdx    = pos % 4;
+  [0,1,2,3].forEach(m => {
+    const el = document.getElementById('measure-' + m);
+    el.classList.remove('current', 'active');
+    if (m === measureIdx) el.classList.add('current');
+    else el.classList.add('active');
+  });
+  [0,1,2,3].forEach(m => {
+    document.querySelectorAll(`#beat-dots-${m} .bdot`).forEach((d, b) => {
+      d.classList.remove('on','accent');
+      if (m === measureIdx && b === beatIdx) {
+        d.classList.add(beatIdx === 0 ? 'accent' : 'on');
+      }
+    });
+  });
+}
+
+// ── Audio ────────────────────────────────────────────────────
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+function clickSound(accent) {
+  initAudio();
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.connect(g); g.connect(audioCtx.destination);
+  o.frequency.value = accent ? 1100 : 750;
+  o.type = 'triangle';
+  const t = audioCtx.currentTime;
+  g.gain.setValueAtTime(accent ? 0.45 : 0.28, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+  o.start(t); o.stop(t + 0.07);
+}
+
+// ── Tempo names ──────────────────────────────────────────────
+const TEMPOS = [[20,39,'Larghissimo'],[40,59,'Largo'],[60,65,'Larghetto'],[66,75,'Adagio'],[76,107,'Andante'],[108,119,'Moderato'],[120,155,'Allegro'],[156,175,'Vivace'],[176,199,'Presto'],[200,240,'Prestissimo']];
+function getTempoName(b) { return (TEMPOS.find(([lo,hi]) => b>=lo && b<=hi) || [])[2] || ''; }
+
+// ── Slider ───────────────────────────────────────────────────
+function updateSlider() {
+  const pct = (bpm - 20) / 220 * 100;
+  sliderFill.style.width = pct + '%';
+  sliderThumb.style.left = pct + '%';
+}
+
+// ── BPM ──────────────────────────────────────────────────────
+function setBpm(v) {
+  bpm = Math.max(20, Math.min(240, v));
+  bpmNum.textContent = bpm;
+  bpmSlider.value = bpm;
+  tempoNameEl.textContent = getTempoName(bpm);
+  document.documentElement.style.setProperty('--beat-ms', Math.round(60000 / bpm));
+  updateSlider();
+  if (playing) { clearInterval(intervalId); scheduleBeats(); }
+}
+
+// ── Tick ─────────────────────────────────────────────────────
+function tick() {
+  const accent = currentPos % 4 === 0;
+  clickSound(accent);
+  highlightCell(currentPos);
+  updateIndicators(currentPos);
+
+  pendulum.classList.remove('go-right','go-left');
+  void pendulum.offsetWidth;
+  pendulum.classList.add(swingDir > 0 ? 'go-right' : 'go-left');
+  swingDir *= -1;
+
+  currentPos = (currentPos + 1) % 16;
+
+  // 4小節目の4拍目（pos=15）が鳴った瞬間に次のコードを準備
+  if (currentPos === 15) {
+    nextProgression = makeProgression(progression[3].display);
+  }
+  // 4小節目の4拍目が終わり、次のループ開始時に適用
+  if (currentPos === 0 && nextProgression) {
+    progression = nextProgression;
+    nextProgression = null;
+    renderProgression();
+  }
+}
+
+function scheduleBeats() {
+  tick();
+  intervalId = setInterval(tick, 60000 / bpm);
+}
+
+// ── Play/stop ────────────────────────────────────────────────
+function togglePlay() {
+  playing = !playing;
+  if (playing) {
+    currentPos = 0; swingDir = 1; nextProgression = null;
+    progression = makeProgression();
+    renderProgression();
+    pendulum.style.transform = 'translateX(-50%) rotate(-22deg)';
+    btnPlay.classList.add('playing');
+    playIcon.textContent = '■';
+    scheduleBeats();
+  } else {
+    clearInterval(intervalId);
+    btnPlay.classList.remove('playing');
+    playIcon.textContent = '▶';
+    pendulum.classList.remove('go-right','go-left');
+    pendulum.style.transform = 'translateX(-50%) rotate(0deg)';
+    [0,1,2,3].forEach(m => {
+      document.getElementById('measure-' + m).classList.remove('current','active');
+      document.querySelectorAll(`#beat-dots-${m} .bdot`).forEach(d => d.classList.remove('on','accent'));
+    });
+    document.querySelectorAll('.bi').forEach(d => d.className = 'bi');
+  }
+}
+
+// ── Init ─────────────────────────────────────────────────────
+renderProgression();
+buildIndicators();
+setBpm(100);
+updateKeyInfo();
+
+// Key buttons
+document.getElementById('keyButtons').addEventListener('click', e => {
+  const btn = e.target.closest('.key-btn');
+  if (!btn) return;
+  document.querySelectorAll('.key-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedKey = btn.dataset.key;
+  // Hide mode selector when random
+  document.getElementById('modeButtons').style.opacity = selectedKey === 'random' ? '0.3' : '1';
+  progression = makeProgression();
+  renderProgression();
+  updateKeyInfo();
+});
+
+// Mode buttons
+document.getElementById('modeButtons').addEventListener('click', e => {
+  const btn = e.target.closest('.mode-btn');
+  if (!btn) return;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const mode = btn.dataset.mode;
+  const submodeWrap = document.getElementById('submodeButtons');
+  if (mode === 'minor') {
+    submodeWrap.style.display = 'flex';
+    // restore last active submode
+    const activeSub = submodeWrap.querySelector('.submode-btn.active');
+    selectedMode = activeSub ? activeSub.dataset.submode : 'minor';
+  } else {
+    submodeWrap.style.display = 'none';
+    selectedMode = mode;
+  }
+  progression = makeProgression();
+  renderProgression();
+  updateKeyInfo();
+});
+
+// Submode buttons (Natural / Harmonic / Melodic minor)
+document.getElementById('submodeButtons').addEventListener('click', e => {
+  const btn = e.target.closest('.submode-btn');
+  if (!btn) return;
+  document.querySelectorAll('.submode-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  selectedMode = btn.dataset.submode;
+  progression = makeProgression();
+  renderProgression();
+  updateKeyInfo();
+});
+
+// Other events
+btnPlay.addEventListener('click', togglePlay);
+btnShuffle.addEventListener('click', () => {
+  progression = makeProgression();
+  renderProgression();
+});
+document.getElementById('bMinus1').addEventListener('click', () => setBpm(bpm-1));
+document.getElementById('bPlus1').addEventListener('click',  () => setBpm(bpm+1));
+document.getElementById('bMinus10').addEventListener('click',() => setBpm(bpm-10));
+document.getElementById('bPlus10').addEventListener('click', () => setBpm(bpm+10));
+bpmSlider.addEventListener('input', e => setBpm(+e.target.value));
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  if (e.key === 'ArrowUp') setBpm(bpm+1);
+  if (e.key === 'ArrowDown') setBpm(bpm-1);
+});
+</script>
+</body>
+</html>

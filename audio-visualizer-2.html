@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spectrum Analyzer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f5f5f3;
+    --panel: #ffffff;
+    --border: #d8d8d4;
+    --border-strong: #aaaaaa;
+    --accent: #111111;
+    --accent2: #555555;
+    --accent3: #888888;
+    --text: #666666;
+    --text-bright: #111111;
+    --grid: rgba(0,0,0,0.06);
+    --bar-fill: #111111;
+    --bar-peak: #aaaaaa;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 20px 40px;
+    overflow-x: hidden;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 1100px;
+    position: relative;
+  }
+
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--border-strong);
+    padding-bottom: 16px;
+  }
+
+  h1 {
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 500;
+    font-size: clamp(16px, 2.5vw, 22px);
+    color: var(--text-bright);
+    letter-spacing: 0.04em;
+  }
+
+  .subtitle {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--text);
+    letter-spacing: 0.08em;
+    font-weight: 300;
+  }
+
+  .status-row {
+    display: flex;
+    gap: 28px;
+    margin-left: auto;
+    align-items: center;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+
+  .stat-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 0.12em;
+    color: var(--text);
+    text-transform: uppercase;
+    font-weight: 300;
+  }
+  .stat-value {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--text-bright);
+    font-weight: 400;
+  }
+
+  /* Drop zone */
+  .dropzone {
+    border: 1px dashed var(--border-strong);
+    padding: 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    background: transparent;
+    margin-bottom: 14px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .dropzone:hover, .dropzone.drag-over {
+    border-color: var(--accent);
+    background: rgba(0,0,0,0.02);
+  }
+
+  .dropzone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+  .dropzone-label {
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--text);
+  }
+
+  .dropzone-label strong {
+    color: var(--text-bright);
+    display: block;
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 500;
+    font-size: 13px;
+    margin-bottom: 5px;
+    letter-spacing: 0.02em;
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .btn {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    font-weight: 400;
+    letter-spacing: 0.08em;
+    padding: 7px 16px;
+    border: 1px solid var(--border-strong);
+    background: transparent;
+    color: var(--text-bright);
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+    text-transform: uppercase;
+  }
+
+  .btn:hover {
+    background: var(--accent);
+    color: var(--bg);
+    border-color: var(--accent);
+  }
+
+  .btn:disabled { opacity: 0.25; cursor: not-allowed; }
+  .btn:disabled:hover { background: transparent; color: var(--text-bright); border-color: var(--border-strong); }
+
+  .btn.red { }
+  .btn.red:hover { background: var(--accent); color: var(--bg); }
+
+  .select-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .select-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    color: var(--text);
+    text-transform: uppercase;
+    font-weight: 300;
+  }
+
+  select {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    font-weight: 300;
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+    color: var(--text-bright);
+    padding: 5px 8px;
+    cursor: pointer;
+    outline: none;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  select:focus { border-color: var(--accent); }
+
+  /* Chart area */
+  .chart-wrap {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+    padding: 16px 16px 48px 60px;
+  }
+
+  canvas#spectrum {
+    display: block;
+    width: 100%;
+    height: 340px;
+    image-rendering: pixelated;
+  }
+
+  /* Y-axis labels */
+  .y-labels {
+    position: absolute;
+    left: 0; top: 16px; bottom: 48px;
+    width: 54px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 0 8px 0 0;
+    pointer-events: none;
+  }
+
+  .y-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    font-weight: 300;
+    color: var(--text);
+    text-align: right;
+    transform: translateY(50%);
+  }
+
+  /* X-axis labels */
+  .x-labels {
+    position: absolute;
+    left: 60px; right: 16px; bottom: 10px;
+    height: 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+
+  .x-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 8px;
+    font-weight: 300;
+    color: var(--text);
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
+  .axis-title-y {
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    transform: translateY(-50%) rotate(-90deg);
+    font-family: 'DM Mono', monospace;
+    font-size: 8px;
+    font-weight: 300;
+    letter-spacing: 0.1em;
+    color: var(--text);
+    opacity: 0.5;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .axis-title-x {
+    position: absolute;
+    bottom: 0px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'DM Mono', monospace;
+    font-size: 8px;
+    font-weight: 300;
+    letter-spacing: 0.1em;
+    color: var(--text);
+    opacity: 0.5;
+    text-transform: uppercase;
+  }
+
+  /* Peak info bar */
+  .info-bar {
+    display: flex;
+    gap: 28px;
+    margin-top: 10px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  .info-item { display: flex; flex-direction: column; gap: 2px; }
+  .info-item .lbl {
+    font-family: 'DM Mono', monospace;
+    font-size: 8px;
+    font-weight: 300;
+    color: var(--text);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .info-item .val {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-bright);
+  }
+
+  .peak-dot { color: var(--accent2); }
+  .rms-dot  { color: var(--accent2); }
+
+  /* Waveform mini */
+  canvas#waveform {
+    display: block;
+    width: 100%;
+    height: 60px;
+    margin-top: 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    image-rendering: pixelated;
+  }
+
+  .waveform-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 8px;
+    font-weight: 300;
+    letter-spacing: 0.1em;
+    color: var(--text);
+    opacity: 0.5;
+    text-transform: uppercase;
+    margin-top: 4px;
+    text-align: right;
+  }
+
+  /* Cursor freq tooltip */
+  #cursor-info {
+    position: absolute;
+    pointer-events: none;
+    background: var(--accent);
+    padding: 3px 9px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    font-weight: 400;
+    color: var(--bg);
+    display: none;
+    white-space: nowrap;
+    z-index: 10;
+  }
+
+  .no-file-msg {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  .no-file-msg span:first-child {
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 300;
+    font-size: 12px;
+    color: var(--text);
+    opacity: 0.35;
+    letter-spacing: 0.1em;
+  }
+
+  .no-file-msg span:last-child {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    font-weight: 300;
+    opacity: 0.2;
+  }
+
+  .progress-bar-wrap {
+    height: 2px;
+    background: var(--border);
+    margin-top: 10px;
+    cursor: pointer;
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    width: 0%;
+    transition: width 0.1s linear;
+  }
+
+  .scanline { display: none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>SPECTRUM ANALYZER</h1>
+    <span class="subtitle">FFT / dBFS</span>
+    <div class="status-row">
+      <div class="stat">
+        <span class="stat-label">Format</span>
+        <span class="stat-value" id="fmt-display">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Sample Rate</span>
+        <span class="stat-value" id="sr-display">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Bit Depth</span>
+        <span class="stat-value" id="bd-display">—</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Channels</span>
+        <span class="stat-value" id="ch-display">—</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="dropzone" id="dropzone">
+    <input type="file" id="file-input" accept="audio/*,.wav,.flac,.aiff,.aif,.mp3,.ogg,.m4a">
+    <div class="dropzone-label">
+      <strong>DROP AUDIO FILE / CLICK TO BROWSE</strong>
+      WAV · FLAC · AIFF · MP3 · OGG · M4A &nbsp;|&nbsp; 16–24bit, 44100–96000Hz
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn" id="btn-play" disabled>▶ PLAY</button>
+    <button class="btn red" id="btn-stop" disabled>■ STOP</button>
+
+    <div class="select-group">
+      <span class="select-label">FFT</span>
+      <select id="fft-size">
+        <option value="2048">2048</option>
+        <option value="4096" selected>4096</option>
+        <option value="8192">8192</option>
+        <option value="16384">16384</option>
+      </select>
+    </div>
+    <div class="select-group">
+      <span class="select-label">Scale</span>
+      <select id="freq-scale">
+        <option value="linear">Linear</option>
+        <option value="log" selected>Logarithmic</option>
+      </select>
+    </div>
+    <div class="select-group">
+      <span class="select-label">Window</span>
+      <select id="window-fn">
+        <option value="hann" selected>Hann</option>
+        <option value="flat-top">Flat-Top</option>
+        <option value="blackman">Blackman</option>
+        <option value="rect">Rectangular</option>
+      </select>
+    </div>
+    <div class="select-group">
+      <span class="select-label">Decay</span>
+      <select id="decay-speed">
+        <option value="0.85">Fast</option>
+        <option value="0.92" selected>Medium</option>
+        <option value="0.97">Slow</option>
+        <option value="0.995">Hold</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="chart-wrap" id="chart-wrap">
+    <div class="scanline"></div>
+    <div class="y-labels" id="y-labels"></div>
+    <canvas id="spectrum"></canvas>
+    <div class="x-labels" id="x-labels"></div>
+    <span class="axis-title-y">Level (dBFS)</span>
+    <span class="axis-title-x">Frequency (Hz)</span>
+    <div id="cursor-info"></div>
+    <div class="no-file-msg" id="no-file-msg">
+      <span>NO SIGNAL</span>
+      <span>Load an audio file to begin analysis</span>
+    </div>
+  </div>
+
+  <div id="progress-wrap" class="progress-bar-wrap" style="display:none">
+    <div class="progress-bar-fill" id="progress-fill"></div>
+  </div>
+
+  <div class="info-bar">
+    <div class="info-item">
+      <span class="lbl">Cursor Freq</span>
+      <span class="val" id="cur-freq">— Hz</span>
+    </div>
+    <div class="info-item">
+      <span class="lbl">Cursor Level</span>
+      <span class="val" id="cur-db">— dBFS</span>
+    </div>
+    <div class="info-item">
+      <span class="lbl peak-dot">▲ Peak Freq</span>
+      <span class="val peak-dot" id="peak-freq">— Hz</span>
+    </div>
+    <div class="info-item">
+      <span class="lbl peak-dot">▲ Peak Level</span>
+      <span class="val peak-dot" id="peak-db">— dBFS</span>
+    </div>
+    <div class="info-item">
+      <span class="lbl rms-dot">~ RMS</span>
+      <span class="val rms-dot" id="rms-db">— dBFS</span>
+    </div>
+    <div class="info-item" style="margin-left:auto">
+      <span class="lbl">Duration</span>
+      <span class="val" id="duration-disp">—</span>
+    </div>
+    <div class="info-item">
+      <span class="lbl">Position</span>
+      <span class="val" id="position-disp">—</span>
+    </div>
+  </div>
+
+  <canvas id="waveform"></canvas>
+  <div class="waveform-label">WAVEFORM OVERVIEW</div>
+</div>
+
+<script>
+// ============================================================
+//  State
+// ============================================================
+let audioCtx = null;
+let analyser = null;
+let sourceNode = null;
+let audioBuffer = null;
+let startTime = 0;
+let pauseOffset = 0;
+let playing = false;
+let animId = null;
+let peakHold = null;   // Float32Array of held peak values
+let peakHoldDb = -Infinity;
+let peakHoldFreq = 0;
+let fileInfo = { sr: 0, bits: 0, ch: 0, name: '' };
+
+// ============================================================
+//  DOM
+// ============================================================
+const dropzone    = document.getElementById('dropzone');
+const fileInput   = document.getElementById('file-input');
+const btnPlay     = document.getElementById('btn-play');
+const btnStop     = document.getElementById('btn-stop');
+const fftSizeSel  = document.getElementById('fft-size');
+const freqScaleSel= document.getElementById('freq-scale');
+const windowFnSel = document.getElementById('window-fn');
+const decaySel    = document.getElementById('decay-speed');
+const specCanvas  = document.getElementById('spectrum');
+const wfCanvas    = document.getElementById('waveform');
+const noFileMsg   = document.getElementById('no-file-msg');
+const cursorInfo  = document.getElementById('cursor-info');
+const chartWrap   = document.getElementById('chart-wrap');
+const progressWrap= document.getElementById('progress-wrap');
+const progressFill= document.getElementById('progress-fill');
+
+const fmtDisplay  = document.getElementById('fmt-display');
+const srDisplay   = document.getElementById('sr-display');
+const bdDisplay   = document.getElementById('bd-display');
+const chDisplay   = document.getElementById('ch-display');
+const curFreqEl   = document.getElementById('cur-freq');
+const curDbEl     = document.getElementById('cur-db');
+const peakFreqEl  = document.getElementById('peak-freq');
+const peakDbEl    = document.getElementById('peak-db');
+const rmsDbEl     = document.getElementById('rms-db');
+const durationEl  = document.getElementById('duration-disp');
+const positionEl  = document.getElementById('position-disp');
+
+// ============================================================
+//  Axis ticks
+// ============================================================
+const DB_MIN = -120;
+const DB_MAX = 0;
+const FREQ_MAX = 48000;
+
+const Y_TICKS = [0, -10, -20, -30, -40, -50, -60, -70, -80, -90, -100, -110, -120];
+const X_TICKS_LOG = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 48000];
+const X_TICKS_LIN = [0, 4000, 8000, 12000, 16000, 20000, 24000, 28000, 32000, 36000, 40000, 44000, 48000];
+
+function buildYLabels() {
+  const el = document.getElementById('y-labels');
+  el.innerHTML = '';
+  Y_TICKS.forEach(v => {
+    const d = document.createElement('div');
+    d.className = 'y-label';
+    d.textContent = v === 0 ? '0 dB' : `${v}`;
+    el.appendChild(d);
+  });
+}
+
+function buildXLabels() {
+  const el = document.getElementById('x-labels');
+  el.innerHTML = '';
+  const ticks = freqScaleSel.value === 'log' ? X_TICKS_LOG : X_TICKS_LIN;
+  ticks.forEach(f => {
+    const d = document.createElement('div');
+    d.className = 'x-label';
+    const pct = freqToX(f, 1) * 100;
+    d.style.left = pct + '%';
+    d.textContent = f >= 1000 ? (f/1000) + 'k' : f;
+    el.appendChild(d);
+  });
+}
+
+function freqToX(freq, w) {
+  freq = Math.max(1, Math.min(freq, FREQ_MAX));
+  if (freqScaleSel.value === 'log') {
+    const logMin = Math.log10(20);
+    const logMax = Math.log10(FREQ_MAX);
+    return ((Math.log10(freq) - logMin) / (logMax - logMin)) * w;
+  } else {
+    return (freq / FREQ_MAX) * w;
+  }
+}
+
+function xToFreq(x, w) {
+  const t = x / w;
+  if (freqScaleSel.value === 'log') {
+    const logMin = Math.log10(20);
+    const logMax = Math.log10(FREQ_MAX);
+    return Math.pow(10, logMin + t * (logMax - logMin));
+  } else {
+    return t * FREQ_MAX;
+  }
+}
+
+buildYLabels();
+buildXLabels();
+
+freqScaleSel.addEventListener('change', buildXLabels);
+
+// ============================================================
+//  File loading
+// ============================================================
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag-over'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) loadFile(fileInput.files[0]);
+});
+
+async function loadFile(file) {
+  stopAudio();
+  noFileMsg.style.display = 'none';
+
+  // Detect bit depth and name from file name heuristics (WAV header read below)
+  fileInfo.name = file.name;
+  fmtDisplay.textContent = file.name.split('.').pop().toUpperCase();
+
+  const ab = await file.arrayBuffer();
+
+  // Try to read WAV header for bit depth
+  detectBitDepth(ab, file.name);
+
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  } else if (audioCtx.state === 'suspended') {
+    await audioCtx.resume();
+  }
+
+  try {
+    audioBuffer = await audioCtx.decodeAudioData(ab.slice(0));
+  } catch(e) {
+    alert('このファイルは読み込めませんでした: ' + e.message);
+    return;
+  }
+
+  const sr = audioBuffer.sampleRate;
+  const ch = audioBuffer.numberOfChannels;
+  fileInfo.sr = sr;
+  fileInfo.ch = ch;
+
+  srDisplay.textContent = (sr / 1000).toFixed(1) + ' kHz';
+  chDisplay.textContent = ch === 1 ? 'MONO' : ch === 2 ? 'STEREO' : ch + 'ch';
+
+  durationEl.textContent = formatTime(audioBuffer.duration);
+  progressWrap.style.display = 'block';
+
+  setupAnalyser();
+  drawWaveform();
+
+  btnPlay.disabled = false;
+  btnStop.disabled = false;
+}
+
+function detectBitDepth(ab, name) {
+  // WAV: check "fmt " chunk for bit depth
+  try {
+    const view = new DataView(ab);
+    const riff = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+    if (riff === 'RIFF') {
+      // find fmt chunk
+      let i = 12;
+      while (i < Math.min(ab.byteLength - 8, 512)) {
+        const id = String.fromCharCode(view.getUint8(i), view.getUint8(i+1), view.getUint8(i+2), view.getUint8(i+3));
+        const sz = view.getUint32(i+4, true);
+        if (id === 'fmt ') {
+          const bits = view.getUint16(i+22, true);
+          fileInfo.bits = bits;
+          bdDisplay.textContent = bits + '-bit';
+          return;
+        }
+        i += 8 + sz;
+      }
+    }
+  } catch(e) {}
+  // Heuristic from filename
+  if (/24.?bit|24b/i.test(name)) { fileInfo.bits = 24; bdDisplay.textContent = '24-bit'; }
+  else if (/16.?bit|16b/i.test(name)) { fileInfo.bits = 16; bdDisplay.textContent = '16-bit'; }
+  else { bdDisplay.textContent = '—'; }
+}
+
+// ============================================================
+//  Analyser setup
+// ============================================================
+function setupAnalyser() {
+  if (analyser) analyser.disconnect();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = parseInt(fftSizeSel.value);
+  analyser.smoothingTimeConstant = 0;  // manual decay
+  analyser.connect(audioCtx.destination);
+
+  peakHold = new Float32Array(analyser.frequencyBinCount).fill(-Infinity);
+}
+
+fftSizeSel.addEventListener('change', () => {
+  if (analyser) {
+    analyser.fftSize = parseInt(fftSizeSel.value);
+    peakHold = new Float32Array(analyser.frequencyBinCount).fill(-Infinity);
+  }
+});
+
+// ============================================================
+//  Play / Stop
+// ============================================================
+btnPlay.addEventListener('click', () => {
+  if (!audioBuffer) return;
+  if (playing) {
+    // pause
+    pauseOffset = audioCtx.currentTime - startTime;
+    stopAudio(false);
+    btnPlay.textContent = '▶ PLAY';
+  } else {
+    playAudio(pauseOffset);
+    btnPlay.textContent = '⏸ PAUSE';
+  }
+});
+
+btnStop.addEventListener('click', () => {
+  stopAudio(true);
+  btnPlay.textContent = '▶ PLAY';
+});
+
+function playAudio(offset = 0) {
+  if (!audioBuffer || !audioCtx) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+
+  sourceNode = audioCtx.createBufferSource();
+  sourceNode.buffer = audioBuffer;
+  sourceNode.connect(analyser);
+  sourceNode.start(0, offset);
+  sourceNode.onended = () => {
+    if (playing) { stopAudio(true); btnPlay.textContent = '▶ PLAY'; }
+  };
+  startTime = audioCtx.currentTime - offset;
+  playing = true;
+  animate();
+}
+
+function stopAudio(reset = true) {
+  playing = false;
+  if (sourceNode) { try { sourceNode.stop(); } catch(e){} sourceNode = null; }
+  if (animId) { cancelAnimationFrame(animId); animId = null; }
+  if (reset) { pauseOffset = 0; progressFill.style.width = '0%'; positionEl.textContent = '—'; }
+}
+
+// ============================================================
+//  Window functions
+// ============================================================
+function applyWindow(data) {
+  const N = data.length;
+  const fn = windowFnSel.value;
+  if (fn === 'rect') return data;
+  const out = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    let w;
+    const t = i / (N - 1);
+    if (fn === 'hann') {
+      w = 0.5 * (1 - Math.cos(2 * Math.PI * t));
+    } else if (fn === 'blackman') {
+      w = 0.42 - 0.5 * Math.cos(2 * Math.PI * t) + 0.08 * Math.cos(4 * Math.PI * t);
+    } else if (fn === 'flat-top') {
+      w = 1 - 1.93 * Math.cos(2*Math.PI*t) + 1.29 * Math.cos(4*Math.PI*t)
+            - 0.388 * Math.cos(6*Math.PI*t) + 0.032 * Math.cos(8*Math.PI*t);
+    } else {
+      w = 1;
+    }
+    out[i] = data[i] * w;
+  }
+  return out;
+}
+
+// ============================================================
+//  Draw spectrum
+// ============================================================
+const specCtx = specCanvas.getContext('2d');
+const wfCtx   = wfCanvas.getContext('2d');
+let prevSmoothed = null;
+
+function animate() {
+  if (!playing || !analyser) return;
+  animId = requestAnimationFrame(animate);
+
+  // Resize canvas to actual CSS pixel size
+  const dpr = window.devicePixelRatio || 1;
+  const rect = specCanvas.getBoundingClientRect();
+  const cw = Math.floor(rect.width * dpr);
+  const ch = Math.floor(rect.height * dpr);
+  if (specCanvas.width !== cw || specCanvas.height !== ch) {
+    specCanvas.width = cw; specCanvas.height = ch;
+  }
+
+  const W = specCanvas.width, H = specCanvas.height;
+  const decay = parseFloat(decaySel.value);
+
+  // Get raw float data
+  const binCount = analyser.frequencyBinCount;
+  const rawData = new Float32Array(binCount);
+  analyser.getFloatFrequencyData(rawData);
+
+  // Apply smoothing (manual exponential decay)
+  if (!prevSmoothed || prevSmoothed.length !== binCount) {
+    prevSmoothed = new Float32Array(binCount).fill(DB_MIN);
+  }
+  for (let i = 0; i < binCount; i++) {
+    const v = rawData[i];
+    if (v > prevSmoothed[i]) prevSmoothed[i] = v;
+    else prevSmoothed[i] = prevSmoothed[i] * decay + v * (1 - decay);
+  }
+
+  // Peak hold
+  for (let i = 0; i < binCount; i++) {
+    if (prevSmoothed[i] > peakHold[i]) peakHold[i] = prevSmoothed[i];
+    else peakHold[i] = peakHold[i] * 0.998 + prevSmoothed[i] * 0.002;
+  }
+
+  const sampleRate = audioBuffer.sampleRate;
+
+  // Draw
+  specCtx.clearRect(0, 0, W, H);
+
+  // Grid
+  drawGrid(W, H);
+
+  let maxDb = -Infinity, maxFreq = 0;
+  let sumSq = 0, sumN = 0;
+
+  // Collect points
+  const points = [];
+  for (let i = 0; i < binCount; i++) {
+    const freq = i * sampleRate / (binCount * 2);
+    if (freq > FREQ_MAX) break;
+    const db = Math.max(DB_MIN, Math.min(DB_MAX, prevSmoothed[i]));
+    points.push({ x: freqToX(freq, W), y: dbToY(db, H), db, freq });
+    if (prevSmoothed[i] > maxDb) { maxDb = prevSmoothed[i]; maxFreq = freq; }
+    sumSq += prevSmoothed[i] * prevSmoothed[i]; sumN++;
+  }
+
+  if (points.length === 0) return;
+
+  // Area fill
+  const areaGrad = specCtx.createLinearGradient(0, 0, 0, H);
+  areaGrad.addColorStop(0,   'rgba(17,17,17,0.18)');
+  areaGrad.addColorStop(0.6, 'rgba(17,17,17,0.06)');
+  areaGrad.addColorStop(1,   'rgba(17,17,17,0.01)');
+
+  specCtx.beginPath();
+  specCtx.moveTo(points[0].x, H);
+  specCtx.lineTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) specCtx.lineTo(points[i].x, points[i].y);
+  specCtx.lineTo(points[points.length - 1].x, H);
+  specCtx.closePath();
+  specCtx.fillStyle = areaGrad;
+  specCtx.fill();
+
+  // Spectrum line
+  specCtx.beginPath();
+  specCtx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) specCtx.lineTo(points[i].x, points[i].y);
+  specCtx.strokeStyle = 'rgba(17,17,17,0.75)';
+  specCtx.lineWidth = 1.2 * dpr;
+  specCtx.stroke();
+
+  // Peak hold line (dashed, light gray)
+  specCtx.beginPath();
+  let peakStarted = false;
+  for (let i = 0; i < binCount; i++) {
+    const freq = i * sampleRate / (binCount * 2);
+    if (freq > FREQ_MAX) break;
+    const db = Math.max(DB_MIN, Math.min(DB_MAX, peakHold[i]));
+    const x = freqToX(freq, W);
+    const y = dbToY(db, H);
+    if (!peakStarted) { specCtx.moveTo(x, y); peakStarted = true; }
+    else specCtx.lineTo(x, y);
+  }
+  specCtx.strokeStyle = 'rgba(17,17,17,0.2)';
+  specCtx.lineWidth = 1 * dpr;
+  specCtx.setLineDash([3 * dpr, 4 * dpr]);
+  specCtx.stroke();
+  specCtx.setLineDash([]);
+  // Update info
+  peakHoldDb   = maxDb;
+  peakHoldFreq = maxFreq;
+  peakFreqEl.textContent = formatFreq(maxFreq);
+  peakDbEl.textContent   = maxDb.toFixed(1) + ' dBFS';
+  const rms = sumN > 0 ? Math.sqrt(sumSq / sumN) : 0;
+  rmsDbEl.textContent = rms > 0 ? rms.toFixed(1) + ' dBFS' : '—';
+
+  // Position
+  const elapsed = audioCtx.currentTime - startTime;
+  const dur = audioBuffer.duration;
+  positionEl.textContent = formatTime(elapsed) + ' / ' + formatTime(dur);
+  progressFill.style.width = Math.min(100, (elapsed / dur) * 100) + '%';
+}
+
+function drawGrid(W, H) {
+  specCtx.save();
+  specCtx.strokeStyle = 'rgba(0,0,0,0.07)';
+  specCtx.lineWidth = 1;
+
+  // Horizontal grid (dB)
+  Y_TICKS.forEach(db => {
+    const y = dbToY(db, H);
+    specCtx.beginPath();
+    specCtx.moveTo(0, y); specCtx.lineTo(W, y);
+    specCtx.stroke();
+  });
+
+  // Vertical grid (freq)
+  const ticks = freqScaleSel.value === 'log' ? X_TICKS_LOG : X_TICKS_LIN;
+  ticks.forEach(f => {
+    const x = freqToX(f, W);
+    specCtx.beginPath();
+    specCtx.moveTo(x, 0); specCtx.lineTo(x, H);
+    specCtx.stroke();
+  });
+  specCtx.restore();
+}
+
+function dbToY(db, H) {
+  return H - ((db - DB_MIN) / (DB_MAX - DB_MIN)) * H;
+}
+
+// ============================================================
+//  Waveform overview
+// ============================================================
+function drawWaveform() {
+  if (!audioBuffer) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = wfCanvas.getBoundingClientRect();
+  wfCanvas.width  = Math.floor(rect.width  * dpr);
+  wfCanvas.height = Math.floor(rect.height * dpr);
+  const W = wfCanvas.width, H = wfCanvas.height;
+
+  const data = audioBuffer.getChannelData(0);
+  const step = Math.ceil(data.length / W);
+  const mid = H / 2;
+
+  wfCtx.clearRect(0, 0, W, H);
+
+  const grad = wfCtx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0,   'rgba(17,17,17,0.5)');
+  grad.addColorStop(0.5, 'rgba(17,17,17,0.8)');
+  grad.addColorStop(1,   'rgba(17,17,17,0.5)');
+
+  wfCtx.fillStyle = grad;
+  for (let x = 0; x < W; x++) {
+    let min = 1, max = -1;
+    for (let s = 0; s < step; s++) {
+      const v = data[x * step + s] || 0;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    const yTop = mid - max * mid;
+    const yBot = mid - min * mid;
+    wfCtx.fillRect(x, yTop, 1, Math.max(1, yBot - yTop));
+  }
+}
+
+// ============================================================
+//  Cursor hover
+// ============================================================
+chartWrap.addEventListener('mousemove', e => {
+  const r = specCanvas.getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const y = e.clientY - r.top;
+  if (x < 0 || x > r.width || y < 0 || y > r.height) {
+    cursorInfo.style.display = 'none'; return;
+  }
+  const freq = xToFreq(x / r.width, 1);
+  const db   = DB_MIN + (1 - y / r.height) * (DB_MAX - DB_MIN);
+
+  curFreqEl.textContent = formatFreq(freq);
+  curDbEl.textContent   = db.toFixed(1) + ' dBFS';
+
+  cursorInfo.style.display = 'block';
+  cursorInfo.style.left = (e.clientX - chartWrap.getBoundingClientRect().left + 14) + 'px';
+  cursorInfo.style.top  = (e.clientY - chartWrap.getBoundingClientRect().top  - 10) + 'px';
+  cursorInfo.textContent = formatFreq(freq) + '  /  ' + db.toFixed(1) + ' dBFS';
+});
+
+chartWrap.addEventListener('mouseleave', () => { cursorInfo.style.display = 'none'; });
+
+// ============================================================
+//  Progress bar click to seek
+// ============================================================
+progressWrap.addEventListener('click', e => {
+  if (!audioBuffer) return;
+  const r = progressWrap.getBoundingClientRect();
+  const t = (e.clientX - r.left) / r.width;
+  const newOffset = t * audioBuffer.duration;
+  if (playing) {
+    stopAudio(false);
+    pauseOffset = newOffset;
+    playAudio(newOffset);
+  } else {
+    pauseOffset = newOffset;
+  }
+});
+
+// ============================================================
+//  Helpers
+// ============================================================
+function formatFreq(f) {
+  if (f >= 1000) return (f / 1000).toFixed(f >= 10000 ? 1 : 2) + ' kHz';
+  return Math.round(f) + ' Hz';
+}
+
+function formatTime(s) {
+  const m = Math.floor(s / 60);
+  const sec = (s % 60).toFixed(1).padStart(4, '0');
+  return `${m}:${sec}`;
+}
+
+// ============================================================
+//  Init draw (empty state)
+// ============================================================
+(function initDraw() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = specCanvas.getBoundingClientRect();
+  specCanvas.width  = Math.floor(rect.width  * dpr) || 900;
+  specCanvas.height = Math.floor(rect.height * dpr) || 360;
+  drawGrid(specCanvas.width, specCanvas.height);
+
+  const wRect = wfCanvas.getBoundingClientRect();
+  wfCanvas.width  = Math.floor(wRect.width  * dpr) || 900;
+  wfCanvas.height = Math.floor(wRect.height * dpr) || 72;
+  wfCtx.clearRect(0, 0, wfCanvas.width, wfCanvas.height);
+})();
+
+window.addEventListener('resize', () => {
+  buildXLabels();
+  if (audioBuffer) drawWaveform();
+});
+</script>
+</body>
+</html>
